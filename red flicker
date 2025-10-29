@@ -1,0 +1,123 @@
+alias: Halloween valgomasis
+description: Creepy red flicker
+triggers:
+  - entity_id:
+      - input_boolean.halloween_valgomasis
+    to: "on"
+    trigger: state
+  - entity_id:
+      - input_boolean.halloween_valgomasis
+    to: "off"
+    trigger: state
+conditions: []
+actions:
+  - choose:
+      - conditions:
+          - condition: state
+            entity_id: input_boolean.halloween_valgomasis
+            state: "on"
+        sequence:
+          - repeat:
+              sequence:
+                - action: light.turn_on
+                  data:
+                    brightness_pct: 100
+                    color_temp_kelvin: 3000
+                  target:
+                    entity_id: light.valgomasis
+                - repeat:
+                    count: "{{ [3, 5, 7] | random }}"
+                    sequence:
+                      - action: light.turn_on
+                        data:
+                          transition: 0.25
+                          brightness: "{{ range(60, 200) | random }}"
+                          color_temp_kelvin: "{{ range(2200, 3500) | random }}"
+                        target:
+                          entity_id: light.valgomasis
+                      - delay:
+                          milliseconds: "{{ range(40, 150) | random }}"
+                      - action: light.turn_on
+                        data:
+                          transition: 0.15
+                          brightness: "{{ range(40, 160) | random }}"
+                          color_temp_kelvin: "{{ range(2200, 3500) | random }}"
+                        target:
+                          entity_id: light.valgomasis
+                      - delay:
+                          milliseconds: "{{ range(40, 150) | random }}"
+                - action: light.turn_on
+                  data:
+                    brightness_pct: 100
+                    rgb_color:
+                      - 255
+                      - 0
+                      - 0
+                  target:
+                    entity_id: light.valgomasis
+                - repeat:
+                    count: "{{ [3, 5, 7] | random }}"
+                    sequence:
+                      - action: light.turn_on
+                        data:
+                          transition: 0.3
+                          brightness: "{{ range(80, 255) | random }}"
+                          rgb_color:
+                            - 255
+                            - 0
+                            - 0
+                        target:
+                          entity_id: light.valgomasis
+                      - delay:
+                          milliseconds: "{{ range(40, 150) | random }}"
+                      - action: light.turn_on
+                        data:
+                          transition: 0.2
+                          brightness: "{{ range(60, 220) | random }}"
+                          rgb_color:
+                            - 255
+                            - 0
+                            - 0
+                        target:
+                          entity_id: light.valgomasis
+                      - delay:
+                          milliseconds: "{{ range(40, 150) | random }}"
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ range(0, 100) | random < 50 }}"
+                      sequence:
+                        - action: light.turn_on
+                          data:
+                            brightness_pct: 100
+                            rgb_color:
+                              - 255
+                              - 0
+                              - 0
+                          target:
+                            entity_id: light.valgomasis
+                  default:
+                    - action: light.turn_on
+                      data:
+                        brightness_pct: 100
+                        color_temp_kelvin: 3000
+                      target:
+                        entity_id: light.valgomasis
+                - delay:
+                    seconds: "{{ range(5, 15) | random }}"
+              while:
+                - condition: state
+                  entity_id: input_boolean.halloween_valgomasis
+                  state: "on"
+      - conditions:
+          - condition: state
+            entity_id: input_boolean.halloween_valgomasis
+            state: "off"
+        sequence:
+          - action: light.turn_on
+            data:
+              kelvin: 3000
+              brightness_pct: 100
+            target:
+              entity_id: light.valgomasis
+mode: restart
