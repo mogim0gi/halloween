@@ -1,0 +1,224 @@
+blueprint:
+  name: Halloween – Creepy Red Flicker (minimal)
+  description: >
+    Warm candle flicker → red flicker → randomly HOLD bright red vs 3000K, then wait and repeat.
+    Inputs: toggle helper, target light(s), % chance to end in red.
+    NOTE: Target must support color (hs/rgb). If not, the "red" phase auto-falls back to amber (2000 K).
+
+  domain: automation
+  input:
+    toggle_helper:
+      name: Toggle helper (input_boolean)
+      selector:
+        entity:
+          domain: input_boolean
+    target_light:
+      name: Target light(s)
+      description: RGB-capable light(s) or group. If no color support, red falls back to amber.
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    red_hold_probability:
+      name: Chance to HOLD bright red at end (%)
+      default: 50
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 5
+          unit_of_measurement: "%"
+
+mode: restart
+max_exceeded: silent
+
+# --- Constants / defaults (kept inside the blueprint) ---
+variables:
+  v_toggle: !input toggle_helper
+  v_light: !input target_light
+  v_red_prob: !input red_hold_probability
+
+  # Warm/candle behavior
+  v_warm_k: 3000
+  v_warm_k_min: 2200
+  v_warm_k_max: 3500
+
+  # Timings
+  v_delay_min: 5         # seconds (hold time between cycles)
+  v_delay_max: 15
+  v_md_min: 40           # ms micro-delays in flicker
+  v_md_max: 150
+
+  # Counts
+  v_w_counts: [3,5,7]
+  v_r_counts: [3,5,7]
+
+  # Brightness ranges
+  v_w_hi_min: 60
+  v_w_hi_max: 200
+  v_w_lo_min: 40
+  v_w_lo_max: 160
+
+  v_r_hi_min: 80
+  v_r_hi_max: 255
+  v_r_lo_min: 60
+  v_r_lo_max: 220
+
+  # Detect if ANY targeted light supports color (hs or rgb)
+  can_color: >-
+    {% set ents = expand(v_light) %}
+    {% if not ents %}{% set ents = [states.get(v_light)] %}{% endif %}
+    {{ ents | selectattr('entity_id','defined')
+            | selectattr('entity_id')
+            | map(attribute='entity_id')
+            | map('state_attr','supported_color_modes')
+            | map('default', [])
+            | map('list')
+            | map('unique')
+            | sum(start=[])
+            | select('in',['hs','rgb'])
+            | list
+            | count > 0 }}
+
+triggers:
+  - platform: state
+    entity_id: !input toggle_helper
+    to: "on"
+  - platform: state
+    entity_id: !input toggle_helper
+    to: "off"
+
+conditions: []
+
+actions:
+  - choose:
+      - conditions:
+          - condition: state
+            entity_id: !input toggle_helper
+            state: "on"
+        sequence:
+          - repeat:
+              sequence:
+                # Start warm white
+                - action: light.turn_on
+                  target: { entity_id: !input target_light }
+                  data:
+                    brightness_pct: 100
+                    color_temp_kelvin: "{{ v_warm_k }}"
+
+                # --- Warm candle flicker ---
+                - repeat:
+                    count: "{{ (v_w_counts | random) }}"
+                    sequence:
+                      - action: light.turn_on
+                        target: { entity_id: !input target_light }
+                        data:
+                          transition: 0.25
+                          brightness: "{{ range(v_w_hi_min, v_w_hi_max + 1) | random }}"
+                          color_temp_kelvin: "{{ range(v_warm_k_min, v_warm_k_max + 1) | random }}"
+                      - delay:
+                          milliseconds: "{{ range(v_md_min, v_md_max + 1) | random }}"
+                      - action: light.turn_on
+                        target: { entity_id: !input target_light }
+                        data:
+                          transition: 0.15
+                          brightness: "{{ range(v_w_lo_min, v_w_lo_max + 1) | random }}"
+                          color_temp_kelvin: "{{ range(v_warm_k_min, v_warm_k_max + 1) | random }}"
+                      - delay:
+                          milliseconds: "{{ range(v_md_min, v_md_max + 1) | random }}"
+
+                # --- Red flicker (or amber fallback if no color) ---
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ can_color }}"
+                      sequence:
+                        - action: light.turn_on
+                          target: { entity_id: !input target_light }
+                          data:
+                            brightness_pct: 100
+                            rgb_color: [255, 0, 0]
+                        - repeat:
+                            count: "{{ (v_r_counts | random) }}"
+                            sequence:
+                              - action: light.turn_on
+                                target: { entity_id: !input target_light }
+                                data:
+                                  transition: 0.3
+                                  brightness: "{{ range(v_r_hi_min, v_r_hi_max + 1) | random }}"
+                                  rgb_color: [255, 0, 0]
+                              - delay:
+                                  milliseconds: "{{ range(v_md_min, v_md_max + 1) | random }}"
+                              - action: light.turn_on
+                                target: { entity_id: !input target_light }
+                                data:
+                                  transition: 0.2
+                                  brightness: "{{ range(v_r_lo_min, v_r_lo_max + 1) | random }}"
+                                  rgb_color: [255, 0, 0]
+                              - delay:
+                                  milliseconds: "{{ range(v_md_min, v_md_max + 1) | random }}"
+                  default:
+                    # Amber fallback if lights can't do color
+                    - action: light.turn_on
+                      target: { entity_id: !input target_light }
+                      data:
+                        brightness_pct: 100
+                        color_temp_kelvin: 2000
+                    - repeat:
+                        count: "{{ (v_r_counts | random) }}"
+                        sequence:
+                          - action: light.turn_on
+                            target: { entity_id: !input target_light }
+                            data:
+                              transition: 0.3
+                              brightness: "{{ range(v_r_hi_min, v_r_hi_max + 1) | random }}"
+                              color_temp_kelvin: 2000
+                          - delay:
+                              milliseconds: "{{ range(v_md_min, v_md_max + 1) | random }}"
+                          - action: light.turn_on
+                            target: { entity_id: !input target_light }
+                            data:
+                              transition: 0.2
+                              brightness: "{{ range(v_r_lo_min, v_r_lo_max + 1) | random }}"
+                              color_temp_kelvin: 2000
+                          - delay:
+                              milliseconds: "{{ range(v_md_min, v_md_max + 1) | random }}"
+
+                # --- Random end color: hold RED vs return to warm; then hold ---
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: >
+                            {{ (range(0,100) | random) < v_red_prob and can_color }}
+                      sequence:
+                        - action: light.turn_on
+                          target: { entity_id: !input target_light }
+                          data:
+                            brightness_pct: 100
+                            rgb_color: [255, 0, 0]
+                  default:
+                    - action: light.turn_on
+                      target: { entity_id: !input target_light }
+                      data:
+                        brightness_pct: 100
+                        color_temp_kelvin: "{{ v_warm_k }}"
+
+                # --- Hold that state before next loop ---
+                - delay:
+                    seconds: "{{ range(v_delay_min, v_delay_max + 1) | random }}"
+
+              while:
+                - condition: state
+                  entity_id: !input toggle_helper
+                  state: "on"
+
+      - conditions:
+          - condition: state
+            entity_id: !input toggle_helper
+            state: "off"
+        sequence:
+          - action: light.turn_on
+            target: { entity_id: !input target_light }
+            data:
+              kelvin: "{{ v_warm_k }}"
+              brightness_pct: 100
